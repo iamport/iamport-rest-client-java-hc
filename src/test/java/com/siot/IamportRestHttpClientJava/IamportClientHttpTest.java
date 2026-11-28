@@ -54,6 +54,17 @@ public class IamportClientHttpTest {
 	}
 
 	@Test
+	public void omitsEmptyOptionalStatus() {
+		assertEquals("", IamportClient.optionalStatusSuffix(""));
+		assertEquals("/paid", IamportClient.optionalStatusSuffix("paid"));
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void rejectsEmptyRequiredSegment() {
+		IamportClient.pathSegment("");
+	}
+
+	@Test
 	public void rejectsDotSegments() {
 		for (String value : new String[] {".", ".."}) {
 			try {

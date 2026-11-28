@@ -248,7 +248,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/find/" + pathSegment(merchantUid) + "/" + pathSegment(paymentStatus);
+			String path = "/payments/find/" + pathSegment(merchantUid) + optionalStatusSuffix(paymentStatus);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -263,7 +263,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/findAll/" + pathSegment(merchantUid) + "/" + pathSegment(paymentStatus);
+			String path = "/payments/findAll/" + pathSegment(merchantUid) + optionalStatusSuffix(paymentStatus);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<PagedDataList<Payment>>>(){}.getType();
@@ -1510,7 +1510,14 @@ public class IamportClient {
 	 *  Utility
 	 * ============================================================ */
 
+	static String optionalStatusSuffix(String status) {
+		return "".equals(status) ? "" : "/" + pathSegment(status);
+	}
+
 	static String pathSegment(String value) {
+		if ("".equals(value)) {
+			throw new IllegalArgumentException("A path segment cannot be empty");
+		}
 		if (".".equals(value) || "..".equals(value)) {
 			throw new IllegalArgumentException("A path segment cannot be a dot segment");
 		}
