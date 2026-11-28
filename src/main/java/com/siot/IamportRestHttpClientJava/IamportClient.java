@@ -7,16 +7,16 @@ import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.util.List;
 
-import org.apache.http.HttpResponse;
+import org.apache.http.Consts;
 import org.apache.http.client.ClientProtocolException;
-import org.apache.http.client.HttpClient;
-import org.apache.http.client.ResponseHandler;
+import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpDelete;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpPut;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.BasicResponseHandler;
+import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 
 import com.google.gson.Gson;
@@ -32,9 +32,10 @@ import com.siot.IamportRestHttpClientJava.response.naver.NaverReview;
 
 public class IamportClient {
 	private static final String API_URL = "https://api.iamport.kr";
+	private static final String HEX = "0123456789ABCDEF";
 	private String api_key = null;
 	private String api_secret = null;
-	private HttpClient client = null;
+	private CloseableHttpClient client = null;
 	private Gson gson = new Gson();
 
 	public IamportClient(String api_key, String api_secret) {
@@ -46,6 +47,18 @@ public class IamportClient {
 	/* ============================================================
 	 *  Internal HTTP helpers
 	 * ============================================================ */
+
+	static String readResponse(CloseableHttpResponse response) throws IOException {
+		try {
+			int status = response.getStatusLine().getStatusCode();
+			if (status != 200) {
+				throw new RuntimeException("Failed : HTTP error code : " + status);
+			}
+			return new BasicResponseHandler().handleResponse(response);
+		} finally {
+			response.close();
+		}
+	}
 
 	private IamportResponse<AccessToken> getAuth() throws Exception {
 		AuthData authData = new AuthData(api_key, api_secret);
@@ -62,15 +75,7 @@ public class IamportClient {
 
 			postRequest.setEntity(data);
 
-			HttpResponse response = client.execute(postRequest);
-
-			if (response.getStatusLine().getStatusCode() != 200) {
-				throw new RuntimeException("Failed : HTTP error code : "
-					+ response.getStatusLine().getStatusCode());
-			}
-
-			ResponseHandler<String> handler = new BasicResponseHandler();
-			String body = handler.handleResponse(response);
+			String body = readResponse(client.execute(postRequest));
 
 			Type listType = new TypeToken<IamportResponse<AccessToken>>(){}.getType();
 			IamportResponse<AccessToken> auth = gson.fromJson(body, listType);
@@ -95,17 +100,7 @@ public class IamportClient {
 
 			postRequest.setEntity(postData);
 
-			HttpResponse response = client.execute(postRequest);
-
-			if (response.getStatusLine().getStatusCode() != 200) {
-				throw new RuntimeException("Failed : HTTP error code : "
-					+ response.getStatusLine().getStatusCode());
-			}
-
-			ResponseHandler<String> handler = new BasicResponseHandler();
-			String body = handler.handleResponse(response);
-
-			return body;
+			return readResponse(client.execute(postRequest));
 
 		} catch (ClientProtocolException e) {
 	        e.printStackTrace();
@@ -124,17 +119,7 @@ public class IamportClient {
 			getRequest.addHeader("Accept", "application/json");
 			getRequest.addHeader("Authorization", token);
 
-			HttpResponse response = client.execute(getRequest);
-
-			if (response.getStatusLine().getStatusCode() != 200) {
-				throw new RuntimeException("Failed : HTTP error code : "
-					+ response.getStatusLine().getStatusCode());
-			}
-
-			ResponseHandler<String> handler = new BasicResponseHandler();
-			String body = handler.handleResponse(response);
-
-			return body;
+			return readResponse(client.execute(getRequest));
 
 		  } catch (ClientProtocolException e) {
 
@@ -160,17 +145,7 @@ public class IamportClient {
 
 			putRequest.setEntity(putData);
 
-			HttpResponse response = client.execute(putRequest);
-
-			if (response.getStatusLine().getStatusCode() != 200) {
-				throw new RuntimeException("Failed : HTTP error code : "
-					+ response.getStatusLine().getStatusCode());
-			}
-
-			ResponseHandler<String> handler = new BasicResponseHandler();
-			String body = handler.handleResponse(response);
-
-			return body;
+			return readResponse(client.execute(putRequest));
 
 		} catch (ClientProtocolException e) {
 			e.printStackTrace();
@@ -189,17 +164,7 @@ public class IamportClient {
 			deleteRequest.addHeader("Accept", "application/json");
 			deleteRequest.addHeader("Authorization", token);
 
-			HttpResponse response = client.execute(deleteRequest);
-
-			if (response.getStatusLine().getStatusCode() != 200) {
-				throw new RuntimeException("Failed : HTTP error code : "
-					+ response.getStatusLine().getStatusCode());
-			}
-
-			ResponseHandler<String> handler = new BasicResponseHandler();
-			String body = handler.handleResponse(response);
-
-			return body;
+			return readResponse(client.execute(deleteRequest));
 
 		} catch (ClientProtocolException e) {
 			e.printStackTrace();
@@ -233,7 +198,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/" + impUid;
+			String path = "/payments/" + pathSegment(impUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -267,7 +232,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/find/" + merchantUid;
+			String path = "/payments/find/" + pathSegment(merchantUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -283,7 +248,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/find/" + merchantUid + "/" + paymentStatus;
+			String path = "/payments/find/" + pathSegment(merchantUid) + "/" + pathSegment(paymentStatus);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -298,7 +263,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/findAll/" + merchantUid + "/" + paymentStatus;
+			String path = "/payments/findAll/" + pathSegment(merchantUid) + "/" + pathSegment(paymentStatus);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<PagedDataList<Payment>>>(){}.getType();
@@ -313,7 +278,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/status/" + status;
+			String path = "/payments/status/" + pathSegment(status);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<PagedDataList<Payment>>>(){}.getType();
@@ -328,7 +293,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/" + impUid + "/balance";
+			String path = "/payments/" + pathSegment(impUid) + "/balance";
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<PaymentBalance>>(){}.getType();
@@ -381,7 +346,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/prepare/" + merchantUid;
+			String path = "/payments/prepare/" + pathSegment(merchantUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Prepare>>(){}.getType();
@@ -417,7 +382,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/certifications/" + impUid;
+			String path = "/certifications/" + pathSegment(impUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Certification>>(){}.getType();
@@ -432,7 +397,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/certifications/" + impUid;
+			String path = "/certifications/" + pathSegment(impUid);
 			String response = this.deleteRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Certification>>(){}.getType();
@@ -467,7 +432,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(otpData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/certifications/otp/confirm/" + impUid;
+			String path = "/certifications/otp/confirm/" + pathSegment(impUid);
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<Certification>>(){}.getType();
@@ -486,7 +451,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/subscribe/customers/" + customerUid;
+			String path = "/subscribe/customers/" + pathSegment(customerUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<BillingCustomer>>(){}.getType();
@@ -523,7 +488,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(billingData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/subscribe/customers/" + customerUid;
+			String path = "/subscribe/customers/" + pathSegment(customerUid);
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<BillingCustomer>>(){}.getType();
@@ -538,7 +503,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			StringBuilder sb = new StringBuilder("/subscribe/customers/" + customerUid);
+			StringBuilder sb = new StringBuilder("/subscribe/customers/" + pathSegment(customerUid));
 			sb.append("?");
 			if (reason != null) sb.append("reason=").append(encode(reason)).append("&");
 			if (extra != null) sb.append("extra[requester]=").append(encode(extra));
@@ -556,7 +521,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/subscribe/customers/" + customerUid + "/payments?page=" + page;
+			String path = "/subscribe/customers/" + pathSegment(customerUid) + "/payments?page=" + page;
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<PagedDataList<Payment>>>(){}.getType();
@@ -571,7 +536,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			StringBuilder sb = new StringBuilder("/subscribe/customers/" + customerUid + "/schedules?");
+			StringBuilder sb = new StringBuilder("/subscribe/customers/" + pathSegment(customerUid) + "/schedules?");
 			sb.append("page=").append(page);
 			sb.append("&schedule_from=").append(scheduleFrom);
 			sb.append("&schedule_to=").append(scheduleTo);
@@ -686,7 +651,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/subscribe/payments/schedule/" + merchantUid;
+			String path = "/subscribe/payments/schedule/" + pathSegment(merchantUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Schedule>>(){}.getType();
@@ -704,7 +669,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(updateData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/subscribe/payments/schedule/" + merchantUid;
+			String path = "/subscribe/payments/schedule/" + pathSegment(merchantUid);
 			String response = this.putRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<Schedule>>(){}.getType();
@@ -722,7 +687,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(retryData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/subscribe/payments/schedule/" + merchantUid + "/retry";
+			String path = "/subscribe/payments/schedule/" + pathSegment(merchantUid) + "/retry";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -740,7 +705,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(rescheduleData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/subscribe/payments/schedule/" + merchantUid + "/reschedule";
+			String path = "/subscribe/payments/schedule/" + pathSegment(merchantUid) + "/reschedule";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<Schedule>>(){}.getType();
@@ -755,7 +720,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			StringBuilder sb = new StringBuilder("/subscribe/payments/schedule/customers/" + customerUid + "?");
+			StringBuilder sb = new StringBuilder("/subscribe/payments/schedule/customers/" + pathSegment(customerUid) + "?");
 			sb.append("page=").append(page);
 			sb.append("&schedule_from=").append(scheduleFrom);
 			sb.append("&schedule_to=").append(scheduleTo);
@@ -778,7 +743,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/escrows/logis/" + impUid;
+			String path = "/escrows/logis/" + pathSegment(impUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<EscrowLogisInvoice>>(){}.getType();
@@ -796,7 +761,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(logisData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/escrows/logis/" + impUid;
+			String path = "/escrows/logis/" + pathSegment(impUid);
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<EscrowLogisInvoice>>(){}.getType();
@@ -814,7 +779,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(logisData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/escrows/logis/" + impUid;
+			String path = "/escrows/logis/" + pathSegment(impUid);
 			String response = this.putRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<EscrowLogisInvoice>>(){}.getType();
@@ -847,7 +812,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/banks/" + code;
+			String path = "/banks/" + pathSegment(code);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<StandardCode>>(){}.getType();
@@ -876,7 +841,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/cards/" + code;
+			String path = "/cards/" + pathSegment(code);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<StandardCode>>(){}.getType();
@@ -950,7 +915,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/cvs/" + impUid;
+			String path = "/cvs/" + pathSegment(impUid);
 			String response = this.deleteRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -969,7 +934,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/kcpquick/members/" + memberId;
+			String path = "/kcpquick/members/" + pathSegment(memberId);
 			String response = this.deleteRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<EmptyResponse>>(){}.getType();
@@ -1005,7 +970,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/" + impUid + "/naver/product-orders";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/product-orders";
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1020,7 +985,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/naver/product-orders/" + productOrderId;
+			String path = "/naver/product-orders/" + pathSegment(productOrderId);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<NaverProductOrder>>(){}.getType();
@@ -1049,7 +1014,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/payments/" + impUid + "/naver/cash-amount";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/cash-amount";
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<NaverCashAmount>>(){}.getType();
@@ -1067,7 +1032,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(cancelData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/cancel";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/cancel";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1085,7 +1050,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(shippingData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/ship";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/ship";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1103,7 +1068,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(placeData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/place";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/place";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1120,7 +1085,7 @@ public class IamportClient {
 		if (token != null) {
 			StringEntity data = new StringEntity("{}");
 
-			String path = "/payments/" + impUid + "/naver/confirm";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/confirm";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<EmptyResponse>>(){}.getType();
@@ -1138,7 +1103,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(requestReturnData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/request-return";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/request-return";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1156,7 +1121,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(approveReturnData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/approve-return";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/approve-return";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1174,7 +1139,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(rejectReturnData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/reject-return";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/reject-return";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1192,7 +1157,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(withholdReturnData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/withhold-return";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/withhold-return";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1210,7 +1175,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(resolveReturnData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/resolve-return";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/resolve-return";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1227,7 +1192,7 @@ public class IamportClient {
 		if (token != null) {
 			StringEntity data = new StringEntity("{}");
 
-			String path = "/payments/" + impUid + "/naver/point";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/point";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<EmptyResponse>>(){}.getType();
@@ -1245,7 +1210,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(approveData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/approve-cancel";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/approve-cancel";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1263,7 +1228,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(collectData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/collect-exchanged";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/collect-exchanged";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1281,7 +1246,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(shipData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/payments/" + impUid + "/naver/ship-exchanged";
+			String path = "/payments/" + pathSegment(impUid) + "/naver/ship-exchanged";
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<List<NaverProductOrder>>>(){}.getType();
@@ -1303,7 +1268,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(receiptData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/partners/receipts/" + impUid;
+			String path = "/partners/receipts/" + pathSegment(impUid);
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<EmptyResponse>>(){}.getType();
@@ -1343,7 +1308,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/receipts/" + impUid;
+			String path = "/receipts/" + pathSegment(impUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Receipt>>(){}.getType();
@@ -1361,7 +1326,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(receiptData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/receipts/" + impUid;
+			String path = "/receipts/" + pathSegment(impUid);
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<Receipt>>(){}.getType();
@@ -1376,7 +1341,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/receipts/" + impUid;
+			String path = "/receipts/" + pathSegment(impUid);
 			String response = this.deleteRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Receipt>>(){}.getType();
@@ -1391,7 +1356,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/receipts/external/" + merchantUid;
+			String path = "/receipts/external/" + pathSegment(merchantUid);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<ExternalReceipt>>(){}.getType();
@@ -1409,7 +1374,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(receiptData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/receipts/external/" + merchantUid;
+			String path = "/receipts/external/" + pathSegment(merchantUid);
 			String response = this.postRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<ExternalReceipt>>(){}.getType();
@@ -1424,7 +1389,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/receipts/external/" + merchantUid;
+			String path = "/receipts/external/" + pathSegment(merchantUid);
 			String response = this.deleteRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<ExternalReceipt>>(){}.getType();
@@ -1443,7 +1408,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/tiers/" + tierCode;
+			String path = "/tiers/" + pathSegment(tierCode);
 			String response = this.getRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<TierInfo>>(){}.getType();
@@ -1515,7 +1480,7 @@ public class IamportClient {
 			String jsonData = gson.toJson(vbankData);
 			StringEntity data = new StringEntity(jsonData);
 
-			String path = "/vbanks/" + impUid;
+			String path = "/vbanks/" + pathSegment(impUid);
 			String response = this.putRequest(path, token, data);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -1530,7 +1495,7 @@ public class IamportClient {
 		String token = this.getToken();
 
 		if (token != null) {
-			String path = "/vbanks/" + impUid;
+			String path = "/vbanks/" + pathSegment(impUid);
 			String response = this.deleteRequest(path, token);
 
 			Type listType = new TypeToken<IamportResponse<Payment>>(){}.getType();
@@ -1544,6 +1509,22 @@ public class IamportClient {
 	/* ============================================================
 	 *  Utility
 	 * ============================================================ */
+
+	static String pathSegment(String value) {
+		if (".".equals(value) || "..".equals(value)) {
+			throw new IllegalArgumentException("A path segment cannot be a dot segment");
+		}
+		StringBuilder encoded = new StringBuilder();
+		for (byte b : String.valueOf(value).getBytes(Consts.UTF_8)) {
+			if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+					|| b == '-' || b == '.' || b == '_' || b == '~') {
+				encoded.append((char) b);
+			} else {
+				encoded.append('%').append(HEX.charAt((b & 0xff) >>> 4)).append(HEX.charAt(b & 0x0f));
+			}
+		}
+		return encoded.toString();
+	}
 
 	private static String encode(String value) {
 		try {
